@@ -31,7 +31,7 @@ const story = {
     time: 0,
     /** Where the scene draws it: eased toward `time`, so the arm glides between wheel ticks. */
     shown: 0,
-    view: { focus: HOME, azimuth: 0.55, elevation: 0.3, distance: 1.25, shift: 0.17 } as View,
+    view: { focus: HOME, azimuth: 0.55, elevation: 0.3, distance: 0.98, shift: 0.2 } as View,
     trail: "past" as "past" | "all",
     idle: true,
     /** Seconds spent idling in the hero, which drives the arm's slow rehearsal of the pick. */
@@ -264,54 +264,6 @@ function Scramble({ text, go, className = "" }: { text: string; go: boolean; cla
     )
 }
 
-/** A live readout of the recording under the hero: the playhead and two joints, as numbers. */
-function HeroHud() {
-    const t = useRef<HTMLSpanElement>(null)
-    const pan = useRef<HTMLSpanElement>(null)
-    const grip = useRef<HTMLSpanElement>(null)
-    useEffect(() => {
-        let raf = 0
-        const loop = () => {
-            raf = requestAnimationFrame(loop)
-            const a = useBox.getState().analysis
-            if (!a || !t.current) return
-            const f = frameAt(a.rec.t, story.shown)
-            const n = a.rec.joints.length
-            t.current.textContent = clock(story.shown)
-            if (pan.current) pan.current.textContent = `${Math.round((a.rec.q[f * n] * 180) / Math.PI)}°`.padStart(5, " ")
-            if (grip.current) grip.current.textContent = a.rec.q[f * n + n - 1] > 0.5 ? " open" : "  shut"
-        }
-        raf = requestAnimationFrame(loop)
-        return () => cancelAnimationFrame(raf)
-    }, [])
-    return (
-        <div data-fade className="absolute right-5 top-20 hidden w-[220px] font-mono text-[11.5px] text-muted sm:right-8 sm:top-24 md:block">
-            <p className="flex items-center justify-between text-ink">
-                <span className="flex items-center gap-2">
-                    <span className="size-1.5 rounded-full bg-accent" />
-                    staged-so101.mcap
-                </span>
-                <span ref={t} className="num">
-                    00:00.00
-                </span>
-            </p>
-            <div className="ticks mt-2 h-1.5" />
-            <p className="mt-2 flex justify-between">
-                <span>shoulder pan</span>
-                <span ref={pan} className="num whitespace-pre text-ink-2" />
-            </p>
-            <p className="mt-1 flex justify-between">
-                <span>gripper</span>
-                <span ref={grip} className="num whitespace-pre text-ink-2" />
-            </p>
-            <p className="mt-1 flex justify-between">
-                <span>rules</span>
-                <span className="text-ink-2">6 armed</span>
-            </p>
-        </div>
-    )
-}
-
 function Hero({ show }: { show: boolean }) {
     const root = useRef<HTMLElement>(null)
     useGSAP(
@@ -353,31 +305,28 @@ function Hero({ show }: { show: boolean }) {
         { scope: root, dependencies: [show] },
     )
     return (
-        <section ref={root} id="top" className={`relative flex h-svh flex-col justify-end px-5 pb-[calc(40px+env(safe-area-inset-bottom))] sm:px-8 sm:pb-14 ${show ? "" : "invisible"}`}>
-            <HeroHud />
-            <div className="grid items-end gap-8 lg:grid-cols-[1fr_auto]">
-                <div>
-                    <p className="mb-5 font-mono text-[12px] text-muted">
-                        <Scramble text="A flight recorder for robots" go={show} />
-                    </p>
-                    <h1 className="max-w-[15ch] text-[clamp(44px,7.2vw,108px)] font-medium leading-[0.96] tracking-[-0.04em]" aria-label="Find the second your robot went wrong.">
-                        <span aria-hidden>
-                            <Chars text="Find the second your robot" />{" "}
-                            <span className="inline-grid align-bottom text-accent-deep">
-                                {FAILS.map((w) => (
-                                    <span key={w} data-fail className="col-start-1 row-start-1 whitespace-nowrap">
-                                        <Chars text={w} attr="data-fail-c" />
-                                    </span>
-                                ))}
-                            </span>
+        <section ref={root} id="top" className={`relative flex h-svh flex-col justify-end px-5 pb-[calc(40px+env(safe-area-inset-bottom))] sm:px-8 lg:justify-start lg:pb-0 lg:pt-[clamp(112px,17svh,190px)] ${show ? "" : "invisible"}`}>
+            <div className="lg:max-w-[58vw]">
+                <p className="mb-5 font-mono text-[12px] text-muted">
+                    <Scramble text="A flight recorder for robots" go={show} />
+                </p>
+                <h1 className="max-w-[14ch] text-[clamp(48px,min(8vw,14svh),150px)] font-medium leading-[0.92] tracking-[-0.04em]" aria-label="Find the second your robot went wrong.">
+                    <span aria-hidden>
+                        <Chars text="Find the second your robot" />{" "}
+                        <span className="inline-grid align-bottom text-accent-deep">
+                            {FAILS.map((w) => (
+                                <span key={w} data-fail className="col-start-1 row-start-1 whitespace-nowrap">
+                                    <Chars text={w} attr="data-fail-c" />
+                                </span>
+                            ))}
                         </span>
-                    </h1>
-                </div>
-                <div className="max-w-[34ch] lg:pb-3">
-                    <p data-fade className="text-[15px] leading-relaxed text-ink-2">
+                    </span>
+                </h1>
+                <div className="mt-8 flex flex-wrap items-center gap-x-10 gap-y-5 lg:mt-10">
+                    <p data-fade className="max-w-[40ch] text-[15px] leading-relaxed text-ink-2">
                         Drop in a recording. Black Box replays it in 3D, marks every moment something went wrong, and tells you what happened in a sentence.
                     </p>
-                    <div data-fade className="mt-6 flex items-center gap-3">
+                    <div data-fade className="flex items-center gap-3">
                         <Link href="/replay" className="press flex h-11 items-center rounded-lg bg-ink px-5 text-[14px] font-medium text-raised shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]">
                             Open the replay
                         </Link>
@@ -447,7 +396,7 @@ function Fail() {
         story.trail = "past"
         // The run plays out under the first two lines and has frozen by the time the second one lands.
         story.time = Math.min(STOP + 1.5, (p / 0.42) * STOP)
-        story.view = { focus: HOME, azimuth: 0.55 + p * 0.85, elevation: 0.3 + p * 0.07, distance: 1.25 - p * 0.32, shift: 0.17 }
+        story.view = { focus: HOME, azimuth: 0.55 + p * 0.85, elevation: 0.3 + p * 0.07, distance: 0.98 - p * 0.05, shift: 0.2 - p * 0.03 }
     }, true)
     return (
         <section ref={root} id="fail" className="relative" style={{ height: "420svh" }}>
