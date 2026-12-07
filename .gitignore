@@ -1,0 +1,13 @@
+node_modules/
+.next/
+out/
+.env
+.env.*
+!.env.example
+.vercel
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts
+.taste-skill/
+shots/
+.claude/
