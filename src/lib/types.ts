@@ -63,6 +63,8 @@ export type Analysis = {
     rec: Recording
     /** One track per end effector: frame-major xyz in the robot frame. */
     ee: { name: string; link: string; pos: Float32Array }[]
+    /** Extra points checked for clearance (wrists), same layout as ee. */
+    probes: { name: string; link: string; pos: Float32Array }[]
     incidents: Incident[]
     limits: Record<string, [number, number]>
 }

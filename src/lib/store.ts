@@ -3,8 +3,10 @@
 import { create } from "zustand"
 import type { LoadReply, LoadRequest } from "../workers/load.worker"
 import { ROBOTS } from "./robots"
+import { retune } from "./analyze"
+import { THRESHOLDS, RULES, type Thresholds } from "./rules"
 import type { Sample } from "./samples"
-import type { Analysis, Incident, Vec3 } from "./types"
+import type { Analysis, Incident, RuleId, Vec3 } from "./types"
 
 type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never
 type Load = { step: "fetch" | "parse" | "analyze"; frac: number; label: string }
@@ -25,6 +27,9 @@ type State = {
     /** Bumped whenever the camera should fly somewhere new. */
     shot: { focus: Vec3; close: boolean; n: number }
     follow: boolean
+    /** The thresholds in use, and which rules are switched on. Tuning re-runs the rules in place. */
+    th: Thresholds
+    on: RuleId[]
 }
 
 type Actions = {
@@ -39,6 +44,14 @@ type Actions = {
     hover: (j: string | null) => void
     frame: () => void
     setFollow: (on: boolean) => void
+    tune: (patch: Partial<Thresholds>, on?: RuleId[]) => void
+    resetRules: () => void
+}
+
+const ALL_RULES = Object.keys(RULES) as RuleId[]
+
+function rerun(a: Analysis, th: Thresholds, on: RuleId[]) {
+    return { ...a, incidents: retune(a, th, new Set(on)) }
 }
 
 let worker: Worker | null = null
@@ -58,7 +71,9 @@ function send(req: DistributiveOmit<LoadRequest, "id">, set: (p: Partial<State>)
         } else if (m.type === "error") {
             set({ status: "error", error: m.message, load: null })
         } else {
-            const a = m.analysis
+            const s = get()
+            const custom = s.on.length !== ALL_RULES.length || (Object.keys(THRESHOLDS) as (keyof Thresholds)[]).some((k) => s.th[k] !== THRESHOLDS[k])
+            const a = custom ? rerun(m.analysis, s.th, s.on) : m.analysis
             set({
                 status: "ready",
                 analysis: a,
@@ -88,6 +103,8 @@ export const useBox = create<State & Actions>((set, get) => ({
     hoverJoint: null,
     shot: { focus: [0, 0, 0.2], close: false, n: 0 },
     follow: false,
+    th: { ...THRESHOLDS },
+    on: ALL_RULES,
 
     open(s, episode) {
         set({ sampleId: s.id })
@@ -155,6 +172,16 @@ export const useBox = create<State & Actions>((set, get) => ({
     },
     setFollow(on) {
         set({ follow: on })
+    },
+    tune(patch, on) {
+        const s = get()
+        const th = { ...s.th, ...patch }
+        const rules = on ?? s.on
+        const a = s.analysis ? rerun(s.analysis, th, rules) : null
+        set({ th, on: rules, analysis: a, ...(a && s.selected && !a.incidents.some((i) => i.id === s.selected) ? { selected: null, replay: null } : {}) })
+    },
+    resetRules() {
+        get().tune({ ...THRESHOLDS }, ALL_RULES)
     },
 }))
 

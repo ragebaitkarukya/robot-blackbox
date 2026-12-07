@@ -94,7 +94,10 @@ export function pointSpeed(pos: Float32Array, t: Float64Array, span = 2) {
     return s
 }
 
-export function detect(input: RuleInput): Incident[] {
+export type Thresholds = typeof THRESHOLDS
+
+/** Runs every rule. Pass your own thresholds to tune them; leave rules out of `on` to switch them off. */
+export function detect(input: RuleInput, th: Thresholds = THRESHOLDS, on?: ReadonlySet<RuleId>): Incident[] {
     const { rec, ee, limits, grippers } = input
     const frames = rec.t.length
     const n = rec.joints.length
@@ -111,9 +114,9 @@ export function detect(input: RuleInput): Incident[] {
         if (!lim || isGripper(j)) return
         const [lo, hi] = lim
         if (hi - lo >= 2 * Math.PI - 0.01) return // full-turn joints have no real stop
-        const m = THRESHOLDS.jointLimitMargin
+        const m = th.jointLimitMargin
         for (const [a, b] of runs(frames, (f) => rec.q[f * n + ji] > hi - m || rec.q[f * n + ji] < lo + m, dtFrames(0.1))) {
-            if (t[b] - t[a] < THRESHOLDS.jointLimitMinTime) continue
+            if (t[b] - t[a] < th.jointLimitMinTime) continue
             // Arms park against their stops at the start and end of a session. That's rest, not a fault.
             if (a <= dtFrames(0.1) || b >= frames - 1 - dtFrames(0.1)) continue
             let peak = a
@@ -150,7 +153,7 @@ export function detect(input: RuleInput): Incident[] {
             const a = Math.max(0, f - 1), b = Math.min(frames - 1, f + 1)
             return Math.abs(rec.q[b * n + ji] - rec.q[a * n + ji]) / Math.max(1e-6, t[b] - t[a])
         }
-        for (const [a, b] of runs(frames, (f) => speed(f) > THRESHOLDS.speedSpike, dtFrames(0.2))) {
+        for (const [a, b] of runs(frames, (f) => speed(f) > th.speedSpike, dtFrames(0.2))) {
             let peak = a
             for (let f = a; f <= b; f++) if (speed(f) > speed(peak)) peak = f
             const name = jointLabel(j)
@@ -159,7 +162,7 @@ export function detect(input: RuleInput): Incident[] {
                 t: t[peak],
                 t0: t[a],
                 t1: t[b],
-                severity: speed(peak) > THRESHOLDS.speedSpike * 2 ? "high" : "medium",
+                severity: speed(peak) > th.speedSpike * 2 ? "high" : "medium",
                 title: `${cap(name)} whipped round`,
                 detail: `The ${name} hit ${Math.round(deg(speed(peak)))}°/s. That's quicker than this arm normally moves, and it often points to a bad command, a dropped message or a joint slipping.`,
                 focus: p3(eeForJoint(j).pos, peak),
@@ -171,13 +174,13 @@ export function detect(input: RuleInput): Incident[] {
     // 3. Sudden stop
     for (const e of ee) {
         const s = pointSpeed(e.pos, t, 1)
-        const w = dtFrames(THRESHOLDS.stopWithin)
+        const w = dtFrames(th.stopWithin)
         let f = 0
         while (f < frames) {
-            if (s[f] >= THRESHOLDS.stopFrom) {
+            if (s[f] >= th.stopFrom) {
                 let g = f + 1
-                while (g < frames && g - f <= w && s[g] > THRESHOLDS.stopTo) g++
-                if (g < frames && g - f <= w && s[g] <= THRESHOLDS.stopTo && (s[f] - s[g]) / (t[g] - t[f]) >= THRESHOLDS.stopDecel) {
+                while (g < frames && g - f <= w && s[g] > th.stopTo) g++
+                if (g < frames && g - f <= w && s[g] <= th.stopTo && (s[f] - s[g]) / (t[g] - t[f]) >= th.stopDecel) {
                     const top = f
                     const took = t[g] - t[f]
                     out.push({
@@ -204,7 +207,7 @@ export function detect(input: RuleInput): Incident[] {
         for (const pt of [...ee, ...input.probes]) {
             for (const b of obstacles) {
                 const d = (f: number) => boxDistance(b, pt.pos[f * 3], pt.pos[f * 3 + 1], pt.pos[f * 3 + 2])
-                for (const [a, z] of runs(frames, (f) => d(f) < THRESHOLDS.clearance, dtFrames(0.2))) {
+                for (const [a, z] of runs(frames, (f) => d(f) < th.clearance, dtFrames(0.2))) {
                     let peak = a
                     for (let f = a; f <= z; f++) if (d(f) < d(peak)) peak = f
                     const cm = d(peak) * 100
@@ -217,7 +220,7 @@ export function detect(input: RuleInput): Incident[] {
                         title: `${pt.name} brushed past the ${b.name.toLowerCase()}`,
                         detail: cm < 0.1
                             ? `The ${pt.name.toLowerCase()} touched the ${b.name.toLowerCase()}.`
-                            : `The ${pt.name.toLowerCase()} passed ${fmt(cm)} cm from the ${b.name.toLowerCase()}. Anything under ${THRESHOLDS.clearance * 100} cm leaves no room for a small tracking error.`,
+                            : `The ${pt.name.toLowerCase()} passed ${fmt(cm)} cm from the ${b.name.toLowerCase()}. Anything under ${th.clearance * 100} cm leaves no room for a small tracking error.`,
                         focus: p3(pt.pos, peak),
                     })
                 }
@@ -245,7 +248,7 @@ export function detect(input: RuleInput): Incident[] {
                 if (rec.target) {
                     const tx = rec.target[s * 3], ty = rec.target[s * 3 + 1], tz = rec.target[s * 3 + 2]
                     const d = Math.hypot(ex - tx, ey - ty, ez - tz)
-                    if (d > THRESHOLDS.closeFar) {
+                    if (d > th.closeFar) {
                         // How long until the gripper actually reached the object?
                         let arrive = -1
                         for (let k = s; k < frames; k++) {
@@ -270,7 +273,7 @@ export function detect(input: RuleInput): Incident[] {
                             joint: g.joint,
                         })
                     }
-                } else if (speed[s] > THRESHOLDS.closeMoving) {
+                } else if (speed[s] > th.closeMoving) {
                     out.push({
                         rule: "early_close",
                         t: t[s],
@@ -296,8 +299,8 @@ export function detect(input: RuleInput): Incident[] {
         rec.joints.forEach((j, ji) => {
             if (isGripper(j)) return
             const err = (f: number) => Math.abs(cmd[f * n + ji] - rec.q[f * n + ji])
-            for (const [a, b] of runs(frames, (f) => err(f) > THRESHOLDS.trackingError, dtFrames(0.15))) {
-                if (t[b] - t[a] < THRESHOLDS.trackingMinTime) continue
+            for (const [a, b] of runs(frames, (f) => err(f) > th.trackingError, dtFrames(0.15))) {
+                if (t[b] - t[a] < th.trackingMinTime) continue
                 let peak = a
                 for (let f = a; f <= b; f++) if (err(f) > err(peak)) peak = f
                 const name = jointLabel(j)
@@ -306,7 +309,7 @@ export function detect(input: RuleInput): Incident[] {
                     t: t[peak],
                     t0: t[a],
                     t1: t[b],
-                    severity: err(peak) > THRESHOLDS.trackingError * 2 ? "high" : "medium",
+                    severity: err(peak) > th.trackingError * 2 ? "high" : "medium",
                     title: `${cap(name)} couldn't keep up`,
                     detail: `The ${name} was told to be at ${Math.round(deg(cmd[peak * n + ji]))}° but sat at ${Math.round(deg(rec.q[peak * n + ji]))}°, ${Math.round(deg(err(peak)))}° off, for ${fmt(t[b] - t[a])} s. The motor may be overloaded, blocked by something, or tuned too soft.`,
                     focus: p3(eeForJoint(j).pos, peak),
@@ -317,7 +320,7 @@ export function detect(input: RuleInput): Incident[] {
     }
 
     out.sort((a, b) => a.t - b.t)
-    return out.map((x, i) => ({ ...x, id: `${x.rule}-${i}` }))
+    return out.filter((x) => !on || on.has(x.rule)).map((x, i) => ({ ...x, id: `${x.rule}-${i}` }))
 }
 
 function cap(s: string) {

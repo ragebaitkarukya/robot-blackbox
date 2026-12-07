@@ -57,7 +57,7 @@ function finish(id: number, rec: Recording, urdf: string) {
     post({ type: "progress", id, step: "analyze" })
     const analysis = analyze(rec, urdf)
     if (rec.robot === "urdf") analysis.rec.urdf = urdf
-    const transfer: Transferable[] = [analysis.rec.t.buffer, analysis.rec.q.buffer, ...analysis.ee.map((e) => e.pos.buffer)]
+    const transfer: Transferable[] = [analysis.rec.t.buffer, analysis.rec.q.buffer, ...analysis.ee.map((e) => e.pos.buffer), ...analysis.probes.map((e) => e.pos.buffer)]
     if (analysis.rec.cmd) transfer.push(analysis.rec.cmd.buffer)
     if (analysis.rec.target) transfer.push(analysis.rec.target.buffer)
     post({ type: "done", id, analysis }, transfer)

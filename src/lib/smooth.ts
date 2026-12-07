@@ -9,7 +9,8 @@ let lenis: Lenis | null = null
 export function startSmooth() {
     if (lenis || typeof window === "undefined") return () => {}
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return () => {}
-    lenis = new Lenis({ lerp: 0.09, wheelMultiplier: 0.9, syncTouch: false })
+    // A low lerp and a slightly damped wheel: the arm is scrubbed by the scroll, so the scroll itself has to glide.
+    lenis = new Lenis({ lerp: 0.07, wheelMultiplier: 0.8, touchMultiplier: 1, syncTouch: false })
     lenis.on("scroll", ScrollTrigger.update)
     const tick = (t: number) => lenis?.raf(t * 1000)
     gsap.ticker.add(tick)
@@ -23,7 +24,7 @@ export function startSmooth() {
 
 export function scrollToTarget(target: string | HTMLElement | number, immediate = false) {
     if (lenis) {
-        lenis.scrollTo(target, { immediate, duration: 1.6, easing: (t) => 1 - Math.pow(1 - t, 4) })
+        lenis.scrollTo(target, { immediate, duration: 2, easing: (t) => (t < 0.5 ? 8 * t ** 4 : 1 - (-2 * t + 2) ** 4 / 2) })
         return
     }
     if (typeof target === "number") window.scrollTo({ top: target })

@@ -6,6 +6,8 @@ import { lerobotEpisode, readLeRobot } from "./parse-lerobot"
 import { readMcap } from "./parse-mcap"
 import { detect, THRESHOLDS } from "./rules"
 import { staged } from "./sim/staged"
+import { PRESETS, plan } from "./sim/plan"
+import { toMcap } from "./sim/export"
 import type { Recording } from "./types"
 
 const SO101 = fs.readFileSync("public/robots/so101/so101.urdf", "utf8")
@@ -130,5 +132,23 @@ describe("CDR", () => {
         expect(back.nsec).toBe(345)
         expect(back.name).toEqual(m.name)
         expect(Array.from(back.position)).toEqual(m.position)
+    })
+})
+
+describe("motion lab presets", () => {
+    const rules = (id: string) => {
+        const p = PRESETS.find((x) => x.id === id)!
+        return new Set(analyze(plan(p.setup), SO101).incidents.map((i) => i.rule))
+    }
+    it("the calm pick and place passes every rule", () => expect(rules("clean").size).toBe(0))
+    it("the rushed carry trips the speed check", () => expect(rules("rushed").has("speed_spike")).toBe(true))
+    it("the post in the way is a near collision", () => expect([...rules("fixture")]).toEqual(["near_collision"]))
+    it("the e-stop is a sudden stop", () => expect([...rules("estop")]).toEqual(["sudden_stop"]))
+    it("a planned motion survives the trip through MCAP", async () => {
+        const rec = plan(PRESETS[2].setup)
+        const back = readMcap(await toMcap(rec), "lab.mcap")
+        expect(back.robot).toBe("so101")
+        expect(back.t.length).toBe(rec.t.length)
+        expect(back.scene.some((b) => b.kind === "obstacle")).toBe(true)
     })
 })

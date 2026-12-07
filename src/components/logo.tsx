@@ -1,20 +1,32 @@
-// The mark: the recorder (a box), the trace it keeps (a flat line with one spike),
-// and the moment it found (the dot on the spike).
-export function Mark({ size = 24, className = "" }: { size?: number; className?: string }) {
+// The mark: a two-link arm on a base plate. Base, elbow, and the gripper tip, which is the one point
+// the black box flags. Read flat, it is also a trace with a single marked sample.
+export const ARM = {
+    base: [10.5, 22.5] as const,
+    elbow: [13, 11] as const,
+    tip: [22, 15.5] as const,
+}
+
+export function Mark({ size = 24, className = "", tone = "ink" }: { size?: number; className?: string; tone?: "ink" | "paper" }) {
+    // Drawn the way the preloader draws it: standing on a base plate, no tile around it.
+    const line = tone === "ink" ? "var(--color-ink, #151619)" : "#f2f1ed"
+    const hole = tone === "ink" ? "var(--color-bg, #efeeea)" : "var(--color-night, #141518)"
+    const { base, elbow, tip } = ARM
     return (
-        <svg width={size} height={size} viewBox="0 0 32 32" fill="none" className={className} aria-hidden>
-            <rect x="3.5" y="3.5" width="25" height="25" rx="6" stroke="currentColor" strokeWidth="1.8" />
-            <path d="M8 19.5h5.2l3-8.5 3 8.5H24" stroke="currentColor" strokeOpacity=".55" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-            <circle cx="16.2" cy="11" r="2.6" fill="var(--color-accent, #ff5a1f)" />
+        <svg width={size} height={size} viewBox="4 4 24 24" fill="none" className={className} aria-hidden>
+            <path d={`M${base[0] - 4.5} ${base[1] + 3.4}H${base[0] + 4.5}`} stroke={line} strokeWidth="1.6" strokeLinecap="round" />
+            <path d={`M${base} L${elbow} L${tip}`} stroke={line} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx={base[0]} cy={base[1]} r="2.1" fill={hole} stroke={line} strokeWidth="1.5" />
+            <circle cx={elbow[0]} cy={elbow[1]} r="1.9" fill={hole} stroke={line} strokeWidth="1.5" />
+            <circle cx={tip[0]} cy={tip[1]} r="2.6" fill="var(--color-accent, #3157ff)" />
         </svg>
     )
 }
 
-export function Logo({ size = 22 }: { size?: number }) {
+export function Logo({ size = 22, tone }: { size?: number; tone?: "ink" | "paper" }) {
     return (
-        <span className="flex items-center gap-2">
-            <Mark size={size} />
-            <span className="text-[15px] font-medium tracking-[-0.02em]">Black Box</span>
+        <span className="flex items-center gap-2.5">
+            <Mark size={size} tone={tone} />
+            <span className="text-[15px] font-medium tracking-[-0.01em]">Black Box</span>
         </span>
     )
 }

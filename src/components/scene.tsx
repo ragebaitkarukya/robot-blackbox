@@ -4,7 +4,7 @@
 // Everything robot-side lives in one group turned from ROS's Z-up into three.js's Y-up.
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber"
-import { OrbitControls } from "@react-three/drei"
+import { ContactShadows, OrbitControls } from "@react-three/drei"
 import * as THREE from "three"
 import { Line2 } from "three/examples/jsm/lines/Line2.js"
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js"
@@ -15,8 +15,8 @@ import { ROBOTS } from "@/lib/robots"
 import { frameAt } from "@/lib/store"
 import type { Analysis, Incident, Vec3 } from "@/lib/types"
 
-export const ACCENT = "#ff5a1f"
-const INK = "#ecebe7"
+export const ACCENT = "#3157ff"
+const INK = "#151619"
 
 /** Robot frame (Z up) to scene frame (Y up). */
 export const toScene = (p: Vec3) => new THREE.Vector3(p[0], p[2], -p[1])
@@ -70,9 +70,9 @@ export default function Stage(props: StageProps) {
 function Lights() {
     return (
         <>
-            <hemisphereLight args={["#f4f1ea", "#0b0d10", 1.1]} />
-            <directionalLight position={[2.5, 4, 2]} intensity={2.1} />
-            <directionalLight position={[-3, 1.5, -2]} intensity={0.5} color="#b9c3d6" />
+            <hemisphereLight args={["#fbfaf7", "#b9b6ae", 1.25]} />
+            <directionalLight position={[2.5, 4, 2]} intensity={1.9} />
+            <directionalLight position={[-3, 1.5, -2]} intensity={0.6} color="#dfe3ea" />
         </>
     )
 }
@@ -81,6 +81,9 @@ function World(props: StageProps) {
     const a = props.analysis!
     const spec = ROBOTS[a.rec.robot]
     return (
+        <>
+        {/* A soft shadow under the arm: on a light bench it is what puts the robot on the ground. */}
+        <ContactShadows position={[0, 0.0005, 0]} scale={spec ? spec.view.distance * 2.4 : 3} resolution={512} blur={2.2} opacity={0.55} far={0.6} color="#2a2620" frames={Infinity} />
         <group rotation={[-Math.PI / 2, 0, 0]}>
             <Robot {...props} />
             <Floor size={spec ? spec.view.distance * 1.6 : 2} />
@@ -88,6 +91,7 @@ function World(props: StageProps) {
             <Trails {...props} />
             <Markers {...props} />
         </group>
+        </>
     )
 }
 
@@ -109,7 +113,7 @@ function Floor({ size }: { size: number }) {
     return (
         <>
             <points geometry={geo}>
-                <pointsMaterial size={1.6} sizeAttenuation={false} color={INK} transparent opacity={0.16} depthWrite={false} />
+                <pointsMaterial size={1.6} sizeAttenuation={false} color={INK} transparent opacity={0.2} depthWrite={false} />
             </points>
         </>
     )
@@ -275,11 +279,11 @@ function SceneBoxes(props: StageProps) {
                     <group key={b.name} position={b.center}>
                         <mesh>
                             <boxGeometry args={b.size} />
-                            <meshStandardMaterial color="#3a3d43" roughness={0.8} transparent opacity={0.85} />
+                            <meshStandardMaterial color="#d6d3cc" roughness={0.9} transparent opacity={0.55} depthWrite={false} />
                         </mesh>
                         <lineSegments>
                             <edgesGeometry args={[new THREE.BoxGeometry(...b.size)]} />
-                            <lineBasicMaterial color={INK} transparent opacity={0.35} />
+                            <lineBasicMaterial color={INK} transparent opacity={0.4} />
                         </lineSegments>
                     </group>
                 ))}
@@ -288,7 +292,7 @@ function SceneBoxes(props: StageProps) {
                 .map((b) => (
                     <mesh key={b.name} ref={cube} position={b.center}>
                         <boxGeometry args={b.size} />
-                        <meshStandardMaterial color={INK} roughness={0.4} />
+                        <meshStandardMaterial color="#5b5d62" roughness={0.55} />
                     </mesh>
                 ))}
         </>
@@ -304,10 +308,10 @@ function Trails(props: StageProps) {
             a.ee.map((e) => {
                 const g = new THREE.BufferGeometry()
                 g.setAttribute("position", new THREE.BufferAttribute(e.pos, 3))
-                const all = new THREE.Line(g, new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: 0.14, depthWrite: false }))
+                const all = new THREE.Line(g, new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: 0.18, depthWrite: false }))
                 const lg = new LineGeometry()
                 lg.setPositions(Array.from(e.pos))
-                const lm = new LineMaterial({ color: INK, linewidth: 1.6, transparent: true, opacity: 0.85, depthWrite: false })
+                const lm = new LineMaterial({ color: INK, linewidth: 1.5, transparent: true, opacity: 0.9, depthWrite: false })
                 const past = new Line2(lg, lm)
                 const tip = new THREE.Mesh(new THREE.SphereGeometry(0.0045, 16, 12), new THREE.MeshBasicMaterial({ color: INK }))
                 return { all, past, lg, lm, tip, pos: e.pos }
@@ -437,7 +441,7 @@ function Rig(props: StageProps) {
             const pos = new THREE.Vector3(Math.sin(v.azimuth) * Math.cos(v.elevation), Math.sin(v.elevation), Math.cos(v.azimuth) * Math.cos(v.elevation)).multiplyScalar(d).add(focus)
             goal.current = { target: focus, pos }
             const want = narrow ? 0 : (v.shift ?? 0)
-            shift.current += (want - shift.current) * (1 - Math.exp(-dt * 3))
+            shift.current += (want - shift.current) * (1 - Math.exp(-dt * 2))
             const cam = camera as THREE.PerspectiveCamera
             const lift = narrow ? 0.14 : 0
             if (Math.abs(shift.current) > 1e-4 || lift) cam.setViewOffset(size.width, size.height, -shift.current * size.width, lift * size.height, size.width, size.height)
@@ -445,7 +449,8 @@ function Rig(props: StageProps) {
         }
         const gl = goal.current
         if (gl) {
-            const k = 1 - Math.exp(-dt * 3.2)
+            // Scroll-driven views glide a little slower than clicked shots, so the camera never jerks with the wheel.
+            const k = 1 - Math.exp(-dt * (props.getView ? 2.2 : 3.2))
             target.lerp(gl.target, k)
             camera.position.lerp(gl.pos, k)
             if (camera.position.distanceTo(gl.pos) < 1e-3 && target.distanceTo(gl.target) < 1e-3) goal.current = null

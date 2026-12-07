@@ -1,7 +1,8 @@
 // Turns a recording into what the replay needs: end-effector tracks, joint limits and incidents.
 import { leaves, movable, parseUrdf, track, type Kin } from "./kin"
 import { ROBOTS, type Effector, type RobotSpec } from "./robots"
-import { detect } from "./rules"
+import { detect, type Thresholds } from "./rules"
+import type { RuleId } from "./types"
 import type { Analysis, Recording } from "./types"
 
 export function analyze(rec: Recording, urdf: string): Analysis {
@@ -16,7 +17,7 @@ export function analyze(rec: Recording, urdf: string): Analysis {
     for (const j of movable(kin)) if (j.type !== "continuous" && j.upper > j.lower) limits[j.name] = [j.lower, j.upper]
     const grippers = spec?.grippers ?? []
     const incidents = detect({ rec, ee, probes: pr, limits, grippers })
-    return { rec, ee, incidents, limits }
+    return { rec, ee, probes: pr, incidents, limits }
 }
 
 /** For an unknown robot, follow the longest chains to their tips. */
@@ -38,3 +39,9 @@ function guessEffectors(kin: Kin): Effector[] {
 }
 
 export type { RobotSpec }
+
+/** Re-runs the rules on an analysis that's already been built, with other thresholds. */
+export function retune(a: Analysis, th?: Thresholds, on?: ReadonlySet<RuleId>) {
+    const grippers = ROBOTS[a.rec.robot]?.grippers ?? []
+    return detect({ rec: a.rec, ee: a.ee, probes: a.probes, limits: a.limits, grippers }, th, on)
+}
